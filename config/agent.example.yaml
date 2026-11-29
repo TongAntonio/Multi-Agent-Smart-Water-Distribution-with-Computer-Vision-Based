@@ -2,6 +2,7 @@
 agent_id: 1
 neighbors: [2, 3]
 simulate_hardware: false
+leave_after_s: 0.5             # raise it if the presence sensor flickers; the next user needs at least this long a gap
 hardware:
   pins: {us_trig: 23, us_echo: 24, ir: 17, pump_relay: 27, dht: D4}
   flow_ml_per_s: 50.0          # calibrate: run the pump 10 s into a measuring jug

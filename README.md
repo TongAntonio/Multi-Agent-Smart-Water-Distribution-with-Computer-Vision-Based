@@ -19,7 +19,7 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 | `agent/timing.py`, `tools/bench_stages.py` | Per-stage timing of the control loop and a benchmark that runs on a PC or on the Pi (see "Timing the stages") |
 | `tools/calibrate_volume.py` | Bounding-box volume calibration with 200/500/600 ml reference containers |
 | `config/agent.example.yaml` | Per-dispenser configuration (pins, link, model paths) |
-| `tests/` | 72 tests (`python -m pytest`): 70 pass here, 1 is an expected failure that pins a known gap and 1 skips (TensorFlow); modules skip when `amqtt`, TensorFlow or `mosquitto` is missing |
+| `tests/` | 85 tests (`python -m pytest`): 83 pass and 2 skip without TensorFlow and PyTorch; modules skip when `amqtt`, TensorFlow or `mosquitto` is missing |
 | `IOT/` | ESP32-CAM sketches used **only to collect the training images** (Edge Impulse). Not the dispenser firmware. |
 | `computer-vision-...-export/` | Edge Impulse dataset export (134 images) |
 | `results/`, `models/ablation/` | Output of the v2 paper simulation experiments and the PPO actors it evaluates (see "Paper v2 simulation experiments"); `results/sil/` holds the software-in-the-loop runs |
@@ -73,10 +73,14 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
    dispense decision, and `Agent.run()` does not catch it, so the agent loop ends. `tests/test_known_gaps.py` pins this with the scripted
    modem in `tests/helpers.py`; it is not fixed yet. "Software-in-the-loop deployment" below re-creates a broker, gateway and dashboard
    path and measures what each one's loss does; it does not recover the original setup.
-11. **A tank holding between `volume` and `volume + reserve_ml` neither dispenses nor forwards.** The heuristic policy forwards only when
-    `water < volume`, while the agent's reserve guard blocks a dispense that would leave less than `reserve_ml` (200 ml). With 700 ml in
-    the tank, a 600 ml container and a neighbour with water known, the agent waits until the request times out
-    (`tests/test_known_gaps.py`, expected failure). The trained PPO actors were not checked for this.
+11. **How a request is tied to a person, and what that cannot do.** A request belongs to the visit that created it: when the presence
+    sensor has read empty for `leave_after_s` (0.5 s) it is logged as `left` and dropped. A verified container that would take the tank
+    below `reserve_ml` (200 ml) is forwarded to a neighbour that can pour it without breaking its own reserve, whatever the policy chose.
+    An unacknowledged forward is resent every `forward_ack_timeout_s` until a copy has gone out after `max_dispense_s`, because a pouring
+    neighbour reads nothing until its pump stops. Limits: there is no user identity, so the first arrival after a forward claims the
+    reservation, whoever it is; two people less than `leave_after_s` apart look like one visit; a user is still told to walk before the
+    acknowledgement; with a silent neighbour the origin gives up after about 24 s (before: 9 s); an agent still reads no messages while
+    pouring. Tested with simulated hardware only (`tests/test_agent_coordination.py`); `leave_after_s` has not been set on a real sensor.
 12. **`gateway/lora_gateway.py` and `gateway/firebase_bridge.py` do not retry their first MQTT connection.** If the broker is not
     reachable when they start, they exit (5 of 5 software-in-the-loop runs without a broker). Once connected they reconnect on their own.
     Run them under a supervisor that restarts them (for example systemd `Restart=always`). `firebase_bridge.py` gained a `--mqtt-port` option
@@ -141,6 +145,8 @@ loss of each part does to service. It is not a measurement of the physical dispe
 | `gateway/firebase_bridge.py` and `gateway/lora_gateway.py` as separate processes | the Firebase database (`sim/sil/firebase_stub.py` records the PUT requests); `RPi.GPIO` |
 | paho-mqtt reconnect behaviour | the users (Poisson arrivals, one person at the sensor at a time, 120 s patience, 5 s walk when redirected) and the clock |
 
+**The tables below were measured before the coordination change in gap 11 and have not been re-run.**
+
 Not covered: Node-RED and the Angular Admin-Web (not run), the NB-IoT modem (see gap 10), the SX1278 driver (tested separately), real radio
 propagation, and any field condition. Agents 1-5 have a 15 L tank; agents 6-10 hold 700 ml, enough for one 500 ml request, so their later
 users need a neighbour. Each run has 300 simulated seconds and an outage window of 90-180 s; about 100 users per run, 5 seeds per scenario.
@@ -184,8 +190,8 @@ Reading it:
   doubles from 1 s up to 120 s, so the delay depends on when the next attempt falls). The same scenario at k = 5 gives 88.3 % in the
   window, because that back-off runs in real seconds; quote the k = 1 run.
 * A redirected user is told to walk to the neighbour when the forward is *sent*, before the acknowledgement. If the message is lost, the
-  origin returns the request to its own queue (log: "request returned to local queue") while the user is already at the neighbour, which treats
-  the arrival as a new request. Service continues, but the origin keeps a request nobody is waiting for until it times out.
+  neighbour treats the arrival as a new request. In these runs the origin then returned the request to its own queue (log: "request returned
+  to local queue") and kept it until it timed out; the agent now does that only if the same person is still at its sensor (gap 11).
 
 ## Timing the stages
 
@@ -217,7 +223,7 @@ TCP_NODELAY today. This was not measured on Wi-Fi or on a Pi.
 
 ```bash
 pip install -r requirements/train.txt            # workstation
-python -m pytest                                 # 72 tests collected
+python -m pytest                                 # 85 tests collected
 python -m train.train_ppo --timesteps 300000     # -> models/policy.npz (PyTorch process)
 python -m train.train_forecaster --csv usage.csv # -> models/forecaster.tflite (TensorFlow process); --synthetic = smoke test only
 python -m sim.run_experiment --seeds 30          # simulation table

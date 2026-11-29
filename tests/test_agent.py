@@ -131,7 +131,9 @@ def test_lost_forward_is_retried_then_returned_to_local_queue(tmp_path):
     for _ in range(10):
         clk.advance(a.cfg["forward_ack_timeout_s"] + 0.1); a.step()
     forwards = [m for m in sent if isinstance(m, Forward)]
-    assert len(forwards) == 1 + a.cfg["forward_retries"]         # initial + retries, then it gives up
+    assert len(forwards) >= 1 + a.cfg["forward_retries"]         # initial + retries, repeated while a neighbour could be pouring
+    n = len(forwards); clk.advance(30); a.step()
+    assert len([m for m in sent if isinstance(m, Forward)]) == n  # after giving up it stays quiet
     assert not a.pending and not b.queue
     assert len(a.queue) == 1 or records(tmp_path, 1)             # request kept locally (or finally timed out), never lost silently
     assert 2 not in a.nbr                                        # neighbour no longer trusted
