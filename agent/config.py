@@ -9,6 +9,7 @@ DEFAULTS = {
     "simulate_hardware": False,
     "tick_s": 0.25,
     "request_timeout_s": 120.0,
+    "leave_after_s": 0.5,            # the sensor must read "nobody" this long before a visit (and its request) is over
     "state_period_s": 15.0,
     "forward_ack_timeout_s": 3.0,
     "forward_retries": 2,
