@@ -9,8 +9,10 @@ abstract: >-
   request to a neighbour with a PPO-trained policy, and communicates over MQTT,
   point-to-point LoRa or NB-IoT without a cloud service. Includes the simulator,
   training scripts, gateway scripts, dashboards and a software-in-the-loop deployment.
-  The agent code has been tested against simulated peripherals only; the trained
-  detector, the trial hardware logs and the trial broker configuration are not included.
+  The agent code has been tested against simulated peripherals only. No trained
+  detector, hardware logs or broker configuration are included, and the hardware
+  performance figures in the ICA 2025 paper are not measurements and are not
+  supported by this repository.
 authors:
   - family-names: Chumyen
     given-names: Wuttachai
