@@ -5,7 +5,7 @@ and `gateway/lora_gateway.py` (separate OS processes). What is simulated: the pu
 detector (always valid, 500 ml), the SX1278 radio (`UdpRadio`), the Firebase database (`FirebaseStub`), the users, and the clock
 (simulated seconds = real seconds x `--k`). Node-RED and the Angular Admin-Web are NOT run. NB-IoT is NOT covered.
 
-This is not the laboratory or the field deployment, and it cannot say where the broker ran in those trials.
+This is not a physical deployment, and it cannot say where a broker ran in the paper's laboratory or field setup.
 
     python -m sim.sil.deployment --link mqtt --scenario broker_window --seed 1 --out results/sil/runs/mqtt_broker_window_s1
 """

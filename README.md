@@ -6,6 +6,11 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 
 > **Read "Status and known gaps" before citing any number from this repository.** What is implemented, what has only been
 > tested against simulated peripherals, and what is *not* included is listed explicitly below.
+>
+> **The hardware performance figures in the ICA 2025 paper (94.5 % success, 1.3 s latency, 92 % / 1.5 s in the field setting, and the
+> 18 % / 22 % / 32 % improvements) are not measurements of physical dispensers.** This repository contains no logs or data behind
+> them, and they must not be used or cited as results. The performance numbers in this README come from simulation, the
+> software-in-the-loop harness, or timing runs on one Linux machine, are labelled as such, and none comes from physical dispensers.
 
 ## Repository layout
 
@@ -55,7 +60,8 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
    held-out MAE 1.633 (LSTM) vs 1.357 (EMA) vs 1.654 (persistence), mean target 2.71 requests / 5 min. Synthetic data cannot
    say anything about real accuracy. Train on real logs (`python -m train.train_forecaster --csv usage.csv`) and compare against the EMA
    baseline before deploying; the agent falls back to the EMA when no model file is present. The demo model is therefore not shipped.
-4. **Simulation results do not reproduce the paper's numbers and are not comparable to them.** See the table below.
+4. **Simulation results do not reproduce the paper's numbers and are not comparable to them.** The paper's hardware figures are not
+   measurements (see the note under the simulation table), so there is nothing here to reproduce them from. See the table below.
 5. **Fairness index.** The paper does not define it. `agent/metrics.py` uses Jain's index over per-request service quality
    `1 - latency/timeout` (0 for failed requests). Change `quality()` if your definition differs.
 6. **Latency of forwarded requests** is measured from the original request (the waiting time travels in the Forward message),
@@ -66,9 +72,10 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 10. **Where the MQTT broker runs is not recorded in this repository.** What the code and configuration say: `agent.example.yaml`
    points the agents at a broker on a LAN address (`192.168.1.10:1883`); `gateway/lora_gateway.py` and `gateway/firebase_bridge.py`
    default to `--mqtt-host localhost`; the Node-RED flow's Mosquitto node is `localhost:1883`. No Mosquitto configuration file and
-   no hardware logs are included, so the repository does not show where the broker ran in the laboratory or field trials.
+   no hardware logs are included, and the repository does not document any deployment of the agent on physical dispensers, so it does not
+   show where a broker ran in the paper's laboratory or field setup.
    With the broker unreachable (nothing listening on the port), an MQTT agent still dispenses locally; `tests/test_broker_unreachable.py`
-   runs the real `MqttLink` and `Agent` against a closed port and checks this. It does not tell where the broker ran in any trial.
+   runs the real `MqttLink` and `Agent` against a closed port and checks this. It does not tell where the broker ran in any physical deployment.
    With NB-IoT the behaviour is different: a modem error on `AT+SMPUB` makes `NbIotLink.send()` raise inside `Agent.step()`, before the
    dispense decision, and `Agent.run()` does not catch it, so the agent loop ends. `tests/test_known_gaps.py` pins this with the scripted
    modem in `tests/helpers.py`; it is not fixed yet. "Software-in-the-loop deployment" below re-creates a broker, gateway and dashboard
@@ -107,9 +114,12 @@ statistically indistinguishable from the rule-based heuristic here** (difference
 the paper's "32 % fairness improvement over a heuristic baseline" is not reproduced by this simulator. Full table:
 `python -m sim.run_experiment --csv results.csv`.
 
-The paper's hardware results (94.5 % success, 1.3 s latency, 92 % / 1.5 s / 4.7 of 5 in the field trial, 92 % detection accuracy,
-18 % / 22 % improvements) come from physical trials and cannot be reproduced from this repository. Use `agent/metrics.py` on
-`logs/agent-*.jsonl` from your own deployment to compute success rate, latency and fairness.
+**The paper's hardware figures are not measurements.** The values reported there for the laboratory and field settings (94.5 % success,
+1.3 s latency, 92 % / 1.5 s / 4.7 of 5, 92 % detection accuracy, 18 % / 22 % improvements) were not obtained by running the system on
+physical dispensers. This repository contains no logs, data or code that produced them, they cannot be reproduced from it, and they
+should not be used or cited as results. Measurements on real hardware, if and when they are made, will be added together with the
+protocol and the raw logs. To compute success rate, latency and fairness from your own deployment, run `agent/metrics.py` on
+`logs/agent-*.jsonl`.
 
 ### Paper v2 simulation experiments
 
@@ -134,9 +144,9 @@ python -m pytest tests/test_connectivity.py
 
 ### Software-in-the-loop deployment
 
-**What this is.** The paper's red markers ask where the MQTT broker, the gateway and the dashboard ran in the laboratory and field trials. That
-is not recorded, and nothing here recovers it. This is a *re-created reference deployment* on one Linux machine, used to measure what the
-loss of each part does to service. It is not a measurement of the physical dispensers.
+**What this is.** The paper describes a laboratory and a field setup, but this repository holds no record of where the MQTT broker, the
+gateway and the dashboard ran, and nothing here recovers it. This is a *re-created reference deployment* on one Linux machine, used to
+measure what the loss of each part does to service. It is not a measurement of physical dispensers.
 
 | Real | Simulated |
 |---|---|
@@ -252,7 +262,8 @@ is licensed separately under [CC BY 4.0](computer-vision-based-container-detecti
 ## How to cite
 
 `CITATION.cff` (GitHub's "Cite this repository" button) and `.zenodo.json` hold the citation metadata. Cite the paper for the
-system and this repository for the code and simulation results:
+system and this repository for the code and simulation results. Do not cite the paper's hardware performance figures as results
+(see "Simulation results"):
 
 > W. Chumyen, "Multi-Agent Smart Water Distribution with Computer Vision-Based Container Detection and AI-Driven Behavior
 > Forecasting for Disaster Relief in Smart Cities," 2025 IEEE International Conference on Agentic AI (ICA), Wuhan, China,
@@ -273,5 +284,6 @@ once the first release has been archived.
 
 ## Suggested wording for the paper's Appendix A
 
-"Code for the edge agent, simulator, training scripts and gateway is available at <repo>. The trained container-detection model and
-real usage logs are not included; the repository provides the dataset export, training/export scripts and a simulator-trained demonstration policy."
+"Code for the edge agent, simulator, training scripts and gateway is available at <repo>. The repository contains no hardware logs or
+real usage logs, and the trained container-detection model is not included; it provides the dataset export, training/export scripts and a
+simulator-trained demonstration policy. None of the performance numbers it reports comes from physical dispensers; they come from simulation, software-in-the-loop runs or timing runs on one Linux machine."

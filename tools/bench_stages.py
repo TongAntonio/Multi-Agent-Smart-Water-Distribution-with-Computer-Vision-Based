@@ -12,7 +12,7 @@ detector, forecaster, policy and observation building (see agent/timing.py). Tim
 separate section gives the message round trip through the link. The result is a JSON file (--out) with the machine
 description, so a laptop run and a Pi run can never be mixed up.
 
-Nothing here is a measurement of the paper's laboratory or field trials, and a laptop number is not a Pi number.
+Nothing here is a measurement of the paper's laboratory or field settings, and a laptop number is not a Pi number.
 """
 from __future__ import annotations
 
