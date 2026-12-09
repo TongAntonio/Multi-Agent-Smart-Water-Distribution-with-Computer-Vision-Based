@@ -1,15 +1,18 @@
 # Multi-Agent Smart Water Distribution with Computer Vision-Based Container Detection and AI-Driven Behavior Forecasting for Disaster Relief in Smart Cities
 
-Code for the IEEE ICA 2025 paper. Each dispenser is an autonomous edge agent: it verifies the container (MobileNet-SSD, TFLite),
-forecasts short-term demand (LSTM, TFLite), chooses `{dispense, wait, forward_request}` with a PPO-trained policy, and
-coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
+Research code for the IEEE ICA 2025 paper: a simulator and unit-tested agent code. **It is not validated on hardware: no trained
+detector or forecaster is included, and nothing here has been run on a physical dispenser.** The design is that each dispenser is an
+autonomous edge agent that verifies the container (MobileNet-SSD, TFLite), forecasts short-term demand (LSTM, TFLite), chooses
+`{dispense, wait, forward_request}` with a PPO-trained policy, and coordinates with neighbours over MQTT / LoRa / NB-IoT. The agent code
+does not call a cloud service; the optional dashboard feed (`gateway/firebase_bridge.py`, `Admin-Web/`) writes to Firebase.
 
 > **Read "Status and known gaps" before citing any number from this repository.** What is implemented, what has only been
 > tested against simulated peripherals, and what is *not* included is listed explicitly below.
 >
-> **The hardware performance figures in the ICA 2025 paper (94.5 % success, 1.3 s latency, 92 % / 1.5 s in the field setting, and the
-> 18 % / 22 % / 32 % improvements) are not measurements of physical dispensers.** This repository contains no logs or data behind
-> them, and they must not be used or cited as results. The performance numbers in this README come from simulation, the
+> **The hardware performance figures in the ICA 2025 paper are not measurements of physical dispensers:** 94.5 % success, 1.3 s latency and a
+> 32 % fairness improvement (laboratory setting); 92 % success, 1.5 s latency and 4.7 / 5 user satisfaction (field setting); over 92 %
+> container-detection accuracy; an 18 % shorter delivery time and 22 % higher resource utilisation. This repository contains no logs or
+> data behind them, and they must not be used or cited as results. The performance numbers in this README come from simulation, the
 > software-in-the-loop harness, or timing runs on one Linux machine, are labelled as such, and none comes from physical dispensers.
 
 ## Repository layout
@@ -24,7 +27,7 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 | `agent/timing.py`, `tools/bench_stages.py` | Per-stage timing of the control loop and a benchmark that runs on a PC or on the Pi (see "Timing the stages") |
 | `tools/calibrate_volume.py` | Bounding-box volume calibration with 200/500/600 ml reference containers |
 | `config/agent.example.yaml` | Per-dispenser configuration (pins, link, model paths) |
-| `tests/` | 85 tests (`python -m pytest`): 83 pass and 2 skip without TensorFlow and PyTorch; modules skip when `amqtt`, TensorFlow or `mosquitto` is missing |
+| `tests/` | 85 tests (`python -m pytest`). How many pass or skip depends on what is installed (OpenCV, TensorFlow, PyTorch, `amqtt`, Mosquitto); see "Tested with" |
 | `IOT/` | ESP32-CAM sketches used **only to collect the training images** (Edge Impulse). Not the dispenser firmware. |
 | `computer-vision-...-export/` | Edge Impulse dataset export (134 images) |
 | `results/`, `models/ablation/` | Output of the v2 paper simulation experiments and the PPO actors it evaluates (see "Paper v2 simulation experiments"); `results/sil/` holds the software-in-the-loop runs |
@@ -41,7 +44,7 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 | MobileNet-SSD + TFLite + bbox volume calibration | `agent/perception.py`, `tools/calibrate_volume.py` | Inference + calibration code unit-tested with a fake interpreter. **No trained model is included** (see gaps) |
 | LSTM forecaster, 5-10 min horizon | `agent/forecast.py`, `train/train_forecaster.py` | Pipeline works end to end (Keras -> TFLite, max abs diff 1.5e-07). **Not validated on real data** (see gaps) |
 | MARL with PPO, state `[sensors, CV flag, forecast, queue]`, actions `{dispense, wait, forward_request}` | `agent/spec.py`, `sim/env.py`, `train/train_ppo.py`, `agent/policy.py` | Implemented. One parameter-shared policy trained in simulation, executed independently per agent on local observations |
-| MQTT / Mosquitto messaging | `agent/comms.py::MqttLink` | Tested end to end against a pure-Python broker (amqtt). **Re-test against Mosquitto** |
+| MQTT / Mosquitto messaging | `agent/comms.py::MqttLink` | Tested end to end against a pure-Python broker (amqtt): passes with amqtt 0.12.2 and paho-mqtt 1.6.1 or 2.2.0 on Python 3.13 (Linux); an independent run on Python 3.11.18 and 3.14.5 (Windows) failed `tests/test_mqtt_integration.py`, cause not found (see "Tested with"). **Re-test against Mosquitto** |
 | LoRaWAN / NB-IoT (SX1278, SIM7000) | `LoraLink` + `SX1278`, `NbIotLink` | Tested only against a fake SPI register file and a scripted AT modem. **Not on hardware. LoRa here is raw point-to-point, not LoRaWAN** |
 | Central dashboard (Node-RED + Firebase) | `dashboard/node-red-flow.json`, `gateway/firebase_bridge.py`, `Admin-Web/` | Flow JSON is valid but was **not imported into Node-RED**; Firebase bridge not run against a live database |
 | 20-40 % packet-loss robustness | `sim/run_experiment.py` | Simulated only (see results) |
@@ -67,8 +70,13 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
 6. **Latency of forwarded requests** is measured from the original request (the waiting time travels in the Forward message),
    but one-way radio transit time is not included because agent clocks are not synchronised.
 7. **`pump relay` is required but not listed in Table I** (something must implement `dispense`). Calibrate `flow_ml_per_s`.
-8. **Python >= 3.8.** Table II lists Raspbian Buster, whose stock Python 3.7 is too old; use Ubuntu 20.04 or Raspberry Pi OS Bullseye+.
-9. TensorFlow and PyTorch crashed when loaded in the same process in our environment; the training scripts are separate processes, and the PPO test runs in a subprocess.
+8. **Python versions.** The edge agent (`requirements/edge.txt`) needs Python >= 3.8. Table II lists Raspbian Buster, whose stock Python 3.7 is too old;
+   use Ubuntu 20.04 or Raspberry Pi OS Bullseye+. The workstation requirements (`requirements/train.txt`) need a newer Python:
+   `tensorflow>=2.15` requires Python 3.9 or newer, and TensorFlow and PyTorch publish wheels only for some Python versions. The requirements
+   are not pinned; "Tested with" lists the versions that were actually run.
+9. TensorFlow and PyTorch crashed when loaded in the same process in an earlier environment (the versions were not recorded, so this is not
+   reproducible). An independent run on Python 3.11.18 loaded both in one pytest process (TensorFlow 2.22.0, PyTorch 2.15.0) without a crash.
+   As a precaution the training scripts are still separate processes and the PPO test runs in a subprocess.
 10. **Where the MQTT broker runs is not recorded in this repository.** What the code and configuration say: `agent.example.yaml`
    points the agents at a broker on a LAN address (`192.168.1.10:1883`); `gateway/lora_gateway.py` and `gateway/firebase_bridge.py`
    default to `--mqtt-host localhost`; the Node-RED flow's Mosquitto node is `localhost:1883`. No Mosquitto configuration file and
@@ -93,29 +101,48 @@ coordinates with neighbours over MQTT / LoRa / NB-IoT without a cloud service.
     Run them under a supervisor that restarts them (for example systemd `Restart=always`). `firebase_bridge.py` gained a `--mqtt-port` option
     (it was fixed to 1883).
 
-### Simulation results (20 agents, 100 requests, 30 seeds, mean ± std of success rate)
+### Simulation results (20 agents, 100 requests, 30 evaluation seeds)
 
-Simulator assumptions (see `sim/env.py`): forecast = noisy oracle of true arrivals, CV = Bernoulli flag (92 % accuracy),
-latency in *simulated* seconds, centralised baseline loses a decision cycle (3 s timeout) when either the telemetry or the
-command packet is lost. PPO trained for 300k steps with packet loss sampled in [0, 40 %].
+Source: `results/sim_summary.csv`, produced by `python -m sim.run_paper_experiments --eval-seeds 30 --out results/` at git commit
+`caa4b19` (recorded in `results/meta.json`). Re-running that command on 9 December 2026 (Linux, Python 3.13) reproduced `sim_summary.csv`, `sim_paired_stats.csv` and `sim_episodes.csv` exactly.
+Success is the mean over episodes ± the standard deviation over episodes (divides by n-1); latency and fairness are means. The PPO rows are
+the mean of five independently trained policies (`models/ablation/full_seed*.npz`; 5 x 30 = 150 episodes). The last column is the range of the
+five per-policy mean success rates, the spread to compare PPO differences against.
 
-| Policy | Loss | Success % | Mean latency (s) | Jain fairness |
-|---|---|---|---|---|
-| heuristic (decentralised) | 0 % | 94.8 ± 4.7 | 11.9 | 0.894 |
-| heuristic (decentralised) | 40 % | 94.8 ± 4.6 | 13.7 | 0.891 |
-| centralised | 0 % | 95.1 ± 4.0 | 13.1 | 0.887 |
-| centralised | 40 % | 83.4 ± 5.6 | 51.7 | 0.617 |
-| PPO (decentralised) | 0 % | 95.6 ± 3.8 | 13.2 | 0.898 |
-| PPO (decentralised) | 40 % | 95.3 ± 4.3 | 15.4 | 0.891 |
+Simulator assumptions (see `sim/env.py`): forecast = noisy oracle of true arrivals, CV = Bernoulli flag with an **assumed** 92 % accuracy
+(an assumption, not a measurement: the value equals the detection accuracy quoted in the paper, which is one of the figures listed at the top
+that are not measurements, so it gives that figure no support), latency in *simulated* seconds, centralised baseline loses a decision cycle
+(3 s timeout) when either the telemetry or the command packet is lost. PPO trained for 300k steps with packet loss sampled in [0, 40 %].
 
-Reading: decentralised control keeps ~95 % success under 40 % loss while the centralised baseline degrades; this is
-consistent with the paper's resilience argument but it follows from the baseline's assumed timeout. **PPO is
-statistically indistinguishable from the rule-based heuristic here** (differences are far below one standard deviation), so
-the paper's "32 % fairness improvement over a heuristic baseline" is not reproduced by this simulator. Full table:
-`python -m sim.run_experiment --csv results.csv`.
+| Policy | Loss | Success % | Mean latency (s) | Jain fairness | PPO: range of the 5 policy means (success %) |
+|---|---|---|---|---|---|
+| heuristic (decentralised) | 0 % | 94.8 ± 4.8 | 11.9 | 0.894 | |
+| centralised | 0 % | 95.1 ± 4.1 | 13.1 | 0.887 | |
+| PPO (decentralised) | 0 % | 95.7 ± 4.0 | 13.7 | 0.893 | 95.3 - 96.1 |
+| heuristic (decentralised) | 20 % | 95.0 ± 4.4 | 13.9 | 0.887 | |
+| centralised | 20 % | 96.3 ± 3.6 | 21.4 | 0.916 | |
+| PPO (decentralised) | 20 % | 95.7 ± 4.0 | 14.1 | 0.895 | 95.1 - 96.1 |
+| heuristic (decentralised) | 30 % | 95.2 ± 4.2 | 13.0 | 0.897 | |
+| centralised | 30 % | 94.8 ± 3.9 | 37.4 | 0.821 | |
+| PPO (decentralised) | 30 % | 95.4 ± 3.9 | 13.7 | 0.898 | 95.3 - 95.6 |
+| heuristic (decentralised) | 40 % | 94.8 ± 4.7 | 13.7 | 0.891 | |
+| centralised | 40 % | 83.4 ± 5.7 | 51.7 | 0.617 | |
+| PPO (decentralised) | 40 % | 95.5 ± 4.0 | 14.7 | 0.895 | 95.3 - 95.7 |
 
-**The paper's hardware figures are not measurements.** The values reported there for the laboratory and field settings (94.5 % success,
-1.3 s latency, 92 % / 1.5 s / 4.7 of 5, 92 % detection accuracy, 18 % / 22 % improvements) were not obtained by running the system on
+Reading: from 0 to 40 % packet loss the decentralised policies stay at about 95 % success. The centralised baseline is on par with the
+heuristic in success up to 30 % loss, but its latency is already 21.4 s at 20 % loss and 37.4 s at 30 % (heuristic: 13.9 s and 13.0 s), and at
+40 % its success falls to 83.4 %. That follows from the baseline's assumed 3 s timeout: it is consistent with the paper's resilience argument
+but does not test it. PPO against the heuristic: PPO's success is 0.2 - 0.9 points higher in these four rows, and the paired 95 % intervals in
+`results/sim_paired_stats.csv` contain zero in every one (at 0 % loss only just: -0.003 to 1.76 points); fairness differs by at most 0.01.
+In the broker-outage window (next section) PPO is worse than the heuristic on latency and fairness. The paper's "32 % fairness improvement
+over a heuristic baseline" is not reproduced by this simulator.
+
+An earlier version of this table came from `python -m sim.run_experiment --seeds 30`, which evaluates the single demo policy
+`models/policy.npz` and divides the standard deviation by n; it gave PPO 95.6 ± 3.8 % success, 13.2 s and 0.898 at 0 % loss. That script is
+unchanged and still reproduces those numbers; they differ from the table above because it evaluates one policy, not the mean of five.
+
+**The paper's hardware figures are not measurements.** The values reported there for the laboratory and field settings (all of them are
+listed in the note at the top of this README) were not obtained by running the system on
 physical dispensers. This repository contains no logs, data or code that produced them, they cannot be reproduced from it, and they
 should not be used or cited as results. Measurements on real hardware, if and when they are made, will be added together with the
 protocol and the raw logs. To compute success rate, latency and fairness from your own deployment, run `agent/metrics.py` on
@@ -138,9 +165,18 @@ python -m pytest tests/test_connectivity.py
   `sim/connectivity.py::OutageEnv` forces the drop probability to 1.0 inside the outage window.
 * Ablations (no forecast, no volume estimate, no fairness term) are retrained PPO policies; the trained actors are in `models/ablation/`.
 * Outputs: `results/sim_episodes.csv` (one row per episode), `sim_summary.csv`, `sim_paired_stats.csv` (paired differences with 95 % intervals),
-  `sim_tables.tex`, `meta.json` (software versions, parameters).
-* Reading the results: the learned policy matches the rule-based heuristic and no ablated component has an effect larger than the
-  per-episode spread; the centralised baseline's loss under packet loss follows from its assumed timeout.
+  `sim_tables.tex`, `meta.json` (software versions, parameters, git commit `caa4b19`). In `sim_paired_stats.csv` every row compares PPO (full) with
+  the heuristic, including the rows labelled `ablation`, which repeat the PPO-versus-heuristic numbers of the same episodes: the file has no
+  comparison of an ablated variant with the full policy.
+* Reading the results, per metric (PPO minus heuristic, mean over 30 paired evaluation seeds, 95 % interval):
+  * Success rate: the interval contains zero in every scenario.
+  * Latency and fairness: with no outage and under packet loss the intervals contain zero. In the 100-200 s outage window PPO is **slower
+    by 1.8 s [0.6, 3.0]** and **less fair by 0.019 [-0.033, -0.005]**; its success there differs by -0.4 points [-1.3, 0.5].
+  * Ablations (point estimates from `sim_summary.csv`, 5 training seeds each, **no interval computed**): removing the volume estimate lowers
+    success by 1.1, 1.5 and 1.3 points (0 % loss, 40 % loss, outage window) and raises latency by 1.6, 2.9 and 2.1 s; the standard deviation
+    of that variant's per-seed means is 1.15, 1.01 and 0.29 points. The other two ablations are within 0.6 points of the full policy in success.
+    These data do not show that no component has an effect, nor that one does; a paired full-versus-ablated analysis has not been done.
+  * The centralised baseline's loss under packet loss follows from its assumed timeout.
 
 ### Software-in-the-loop deployment
 
@@ -155,7 +191,7 @@ measure what the loss of each part does to service. It is not a measurement of p
 | `gateway/firebase_bridge.py` and `gateway/lora_gateway.py` as separate processes | the Firebase database (`sim/sil/firebase_stub.py` records the PUT requests); `RPi.GPIO` |
 | paho-mqtt reconnect behaviour | the users (Poisson arrivals, one person at the sensor at a time, 120 s patience, 5 s walk when redirected) and the clock |
 
-**The tables below were measured before the coordination change in gap 11 and have not been re-run.**
+**The tables below were measured at git commit `84b88ae` (`results/sil/meta.json`), before the coordination change in gap 11, and have not been re-run.**
 
 Not covered: Node-RED and the Angular Admin-Web (not run), the NB-IoT modem (see gap 10), the SX1278 driver (tested separately), real radio
 propagation, and any field condition. Agents 1-5 have a 15 L tank; agents 6-10 hold 700 ml, enough for one 500 ml request, so their later
@@ -233,10 +269,11 @@ TCP_NODELAY today. This was not measured on Wi-Fi or on a Pi.
 
 ```bash
 pip install -r requirements/train.txt            # workstation
-python -m pytest                                 # 85 tests collected
+python -m pytest                                 # 85 tests collected; how many pass depends on the installed packages (see "Tested with")
 python -m train.train_ppo --timesteps 300000     # -> models/policy.npz (PyTorch process)
 python -m train.train_forecaster --csv usage.csv # -> models/forecaster.tflite (TensorFlow process); --synthetic = smoke test only
-python -m sim.run_experiment --seeds 30          # simulation table
+python -m sim.run_experiment --seeds 30          # single demo policy models/policy.npz, population std (the table's earlier version)
+python -m sim.run_paper_experiments --eval-seeds 30 --out results/   # the simulation results above (about 30 s on one core)
 
 # one simulated dispenser (no GPIO/camera; needs an MQTT broker on localhost)
 python -m agent.main --simulate
@@ -250,6 +287,17 @@ python -m agent.main --config config/agent.yaml
 
 `models/policy.npz` is a demo policy trained **in the simulator**; retrain after changing `sim/env.py` or `agent/spec.py`
 (the observation layout must match between training and deployment).
+
+### Tested with
+
+| Environment | Packages | `python -m pytest` |
+|---|---|---|
+| Linux, Python 3.13.18 | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
+| the same without OpenCV (paho-mqtt 1.6.1) | | 6 failed (`tests/test_perception.py`, `import cv2`), 74 passed, 5 skipped |
+| Windows, Python 3.14.5 and 3.11.18 (independent reviewer, commit `75b6c1c`) | `requirements/train.txt` plus OpenCV; TensorFlow 2.22.0 and PyTorch 2.15.0 on 3.11.18; no Mosquitto | 82 passed, 2 skipped (Mosquitto missing), 1 failed: `tests/test_mqtt_integration.py` with amqtt 0.12.2 on both Pythons, and with paho-mqtt 1.6.1 on 3.11.18 |
+
+Not run: any Raspberry Pi, Mosquitto-dependent tests, TensorFlow or PyTorch on Linux. The reviewer's MQTT test failure is not reproduced on
+Linux with Python 3.13 and its cause is not known. `requirements/train.txt` now lists OpenCV, which the perception tests need.
 
 ## License
 
