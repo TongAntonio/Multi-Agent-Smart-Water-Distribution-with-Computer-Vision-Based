@@ -2,10 +2,11 @@
 numpy
 pandas
 pyyaml
+opencv-python-headless   # perception tests (tests/test_perception.py) import cv2
 gymnasium>=0.29
 stable-baselines3>=2.3
 torch
-tensorflow>=2.15
+tensorflow>=2.15            # requires Python 3.9 or newer
 paho-mqtt>=1.6
 pyserial
 pytest
