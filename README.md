@@ -13,7 +13,8 @@ does not call a cloud service; the optional dashboard feed (`gateway/firebase_br
 > 32 % fairness improvement (laboratory setting); 92 % success, 1.5 s latency and 4.7 / 5 user satisfaction (field setting); over 92 %
 > container-detection accuracy; an 18 % shorter delivery time and 22 % higher resource utilisation. This repository contains no logs or
 > data behind them, and they must not be used or cited as results. The performance numbers in this README come from simulation, the
-> software-in-the-loop harness, or timing runs on one Linux machine, are labelled as such, and none comes from physical dispensers.
+> software-in-the-loop harness, or software-timing runs on one Linux machine and on one Raspberry Pi 5, are labelled as such, and none comes from
+> physical dispensers.
 
 ## Repository layout
 
@@ -38,7 +39,7 @@ does not call a cloud service; the optional dashboard feed (`gateway/firebase_br
 
 | Paper | Code | Status |
 |---|---|---|
-| Raspberry Pi 4 / Jetson Nano agent (Table I) | `agent/main.py`, `agent/hardware.py` (RPi.GPIO / Jetson.GPIO, BCM pins) | Implemented. Logic tested with simulated hardware; **not run on a real Pi/Jetson** |
+| Raspberry Pi 4 / Jetson Nano agent (Table I) | `agent/main.py`, `agent/hardware.py` (RPi.GPIO / Jetson.GPIO, BCM pins) | Implemented. Logic tested with simulated hardware. The agent software was run on one **Raspberry Pi 5** with simulated sensors and pump, a stub detector and a local Mosquitto broker (software timing only, see "Timing the stages"); **not run on a Pi 4 or a Jetson Nano, and never with real sensors, camera or pump** |
 | Pi Camera v2 | `agent/perception.py::Camera` (picamera2, OpenCV fallback) | Implemented, not run on real camera |
 | HC-SR04, DHT22, IR E18-D80NK | `agent/hardware.py` | Implemented, **not bench-tested**. See wiring warnings in the file (5 V echo / open-collector levels) |
 | MobileNet-SSD + TFLite + bbox volume calibration | `agent/perception.py`, `tools/calibrate_volume.py` | Inference + calibration code unit-tested with a fake interpreter. **No trained model is included** (see gaps) |
@@ -144,8 +145,8 @@ unchanged and still reproduces those numbers; they differ from the table above b
 **The paper's hardware figures are not measurements.** The values reported there for the laboratory and field settings (all of them are
 listed in the note at the top of this README) were not obtained by running the system on
 physical dispensers. This repository contains no logs, data or code that produced them, they cannot be reproduced from it, and they
-should not be used or cited as results. Measurements on real hardware, if and when they are made, will be added together with the
-protocol and the raw logs. To compute success rate, latency and fairness from your own deployment, run `agent/metrics.py` on
+should not be used or cited as results. A software-timing run on one Raspberry Pi 5 exists (see "Timing the stages"); it does not measure dispensers and does not support these
+figures. Measurements of physical dispensers, if and when they are made, will be added together with the protocol and the raw logs. To compute success rate, latency and fairness from your own deployment, run `agent/metrics.py` on
 `logs/agent-*.jsonl`.
 
 ### Paper v2 simulation experiments
@@ -263,7 +264,30 @@ Times are inclusive (`agent.step` contains `hw.read`, `policy.act`, ...) and in 
 **Finding (one Linux machine, Mosquitto 2.0.18, paho-mqtt 2.2.0, loopback, 100-200 round trips each):** a Forward/ACK round trip
 through the broker took about 90 ms with default settings and about 0.9 ms with `--tcp-nodelay` on the clients *and*
 `set_tcp_nodelay true` in `mosquitto.conf` (only the clients: about 45 ms; only the broker: still about 90 ms). The agent code does not set
-TCP_NODELAY today. This was not measured on Wi-Fi or on a Pi.
+TCP_NODELAY today. This was not measured on Wi-Fi. A separate run on one Raspberry Pi 5 is described next; it used a different commit and a
+different machine and software setup, so the two runs are not compared here.
+
+### Raspberry Pi 5 run, 12 December 2026 (software timing only)
+
+One Raspberry Pi 5 Model B Rev 1.1 (1 GB), Debian 13 (trixie), kernel 6.18.65+rpt-rpi-2712, Python 3.13.5, this repository at commit `edd533e`.
+Sensors and pump are simulated, the detector is a stub, and Mosquitto ran on the same Pi (localhost). The protocol was committed before the
+run and no round was repeated or dropped. 15 of 15 rounds finished (3 cases, 5 rounds each, 2000 steps per round); `get_throttled` was `0x0`
+before and after every round. The test suite gave 82 passed, 3 skipped (the reasons were not recorded). Means over the 5 rounds, in ms:
+
+| Case | `agent.step` mean / p99 | `agent.decide` mean / p99 | link round trip, mean |
+|---|---|---|---|
+| in-memory link | 0.012 / 0.088 | 0.065 / 0.099 | 0.26 |
+| MQTT, default clients | 0.045 / 0.476 | 0.269 / 0.741 | 88.0 |
+| MQTT, `TCP_NODELAY` on the clients | 0.040 / 0.437 | 0.235 / 0.625 | 44.1 |
+
+No ping was lost (0 of 1000 per case, 200 per round) and no step went without its ACK. In every MQTT round the median round trip is almost
+exactly 88.00 ms (default) or 44.00 ms (clients with `TCP_NODELAY`). That is the pattern a TCP delayed-ACK stall of about 40 ms would give,
+but the cause was not investigated on the Pi, and the broker-side setting was not tried there: read these as properties of this client and
+broker configuration, not as the cost of MQTT in general. All values cover only the agent's own code and a loopback link. Not measured:
+dispensing success, fairness, users, detector speed or accuracy, real sensors, camera, pump. These measurements neither support nor reproduce
+any figure of the ICA 2025 paper. The raw archive (with its SHA-256) and the protocol are in the companion repository
+[edge-deployed-multi-agent-smart-water-distribution](https://github.com/TongAntonio/edge-deployed-multi-agent-smart-water-distribution),
+`results/pi_20261212T140448Z.tar.gz`.
 
 ## Quick start
 
@@ -295,8 +319,9 @@ python -m agent.main --config config/agent.yaml
 | Linux, Python 3.13.18 | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
 | the same without OpenCV (paho-mqtt 1.6.1) | | 6 failed (`tests/test_perception.py`, `import cv2`), 74 passed, 5 skipped |
 | Windows, Python 3.14.5 and 3.11.18 (independent reviewer, commit `75b6c1c`) | `requirements/train.txt` plus OpenCV; TensorFlow 2.22.0 and PyTorch 2.15.0 on 3.11.18; no Mosquitto | 82 passed, 2 skipped (Mosquitto missing), 1 failed: `tests/test_mqtt_integration.py` with amqtt 0.12.2 on both Pythons, and with paho-mqtt 1.6.1 on 3.11.18 |
+| Raspberry Pi 5 Model B, Debian 13, Python 3.13.5, commit `edd533e` (12 December 2026) | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0, PyYAML 6.0.4, pytest 9.2.0; Mosquitto (Debian package) on localhost; **no** amqtt, TensorFlow, PyTorch or Stable-Baselines3 | 85 collected: 82 passed, 3 skipped (reasons not recorded) |
 
-Not run: any Raspberry Pi, Mosquitto-dependent tests, TensorFlow or PyTorch on Linux. The reviewer's MQTT test failure is not reproduced on
+Not run: Mosquitto-dependent tests in the Linux 3.13 environment above, TensorFlow or PyTorch on Linux, any Raspberry Pi other than the one Pi 5 above, and anything with real sensors, camera or pump. The reviewer's MQTT test failure is not reproduced on
 Linux with Python 3.13 and its cause is not known. `requirements/train.txt` now lists OpenCV, which the perception tests need.
 
 ## License
@@ -334,4 +359,4 @@ once the first release has been archived.
 
 "Code for the edge agent, simulator, training scripts and gateway is available at <repo>. The repository contains no hardware logs or
 real usage logs, and the trained container-detection model is not included; it provides the dataset export, training/export scripts and a
-simulator-trained demonstration policy. None of the performance numbers it reports comes from physical dispensers; they come from simulation, software-in-the-loop runs or timing runs on one Linux machine."
+simulator-trained demonstration policy. None of the performance numbers it reports comes from physical dispensers; they come from simulation, software-in-the-loop runs, or software-timing runs on one Linux machine and on one Raspberry Pi 5 with simulated sensors and pump."
