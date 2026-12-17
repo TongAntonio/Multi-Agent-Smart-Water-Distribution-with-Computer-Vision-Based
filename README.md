@@ -325,6 +325,18 @@ python -m agent.main --config config/agent.yaml
 Not run: Mosquitto-dependent tests in the Linux 3.13 environment above, TensorFlow or PyTorch on Linux, any Raspberry Pi other than the one Pi 5 above, and anything with real sensors, camera or pump. The reviewer's MQTT test failure is not reproduced on
 Linux with Python 3.13 and its cause is not known. `requirements/train.txt` now lists OpenCV, which the perception tests need.
 
+## AI assistance
+
+Parts of this repository were developed with Claude (Anthropic), an AI model, at the author's request. Claude wrote the
+experiment scripts for the simulation results, the software-in-the-loop harness and the timing benchmark, fixed three
+coordination bugs in the edge agent, and wrote or revised much of this README. Claude ran the simulation and
+software-in-the-loop experiments and the Linux checks noted above. The author ran the PC timing benchmark and the
+Raspberry Pi 5 test.
+
+The author wrote the web dashboard (`Admin-Web/`) and the Arduino image-collection sketches (`IOT/`). The code first added
+in commit `caa4b19` (edge agent, gateway, simulator, training scripts, tools and tests) may have been written with AI
+assistance; the author does not recall the details.
+
 ## License
 
 The code written for this project is released under the [MIT License](LICENSE); the image dataset under CC BY 4.0 (below). Third-party files keep their own licenses: the
