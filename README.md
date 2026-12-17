@@ -45,7 +45,7 @@ does not call a cloud service; the optional dashboard feed (`gateway/firebase_br
 | MobileNet-SSD + TFLite + bbox volume calibration | `agent/perception.py`, `tools/calibrate_volume.py` | Inference + calibration code unit-tested with a fake interpreter. **No trained model is included** (see gaps) |
 | LSTM forecaster, 5-10 min horizon | `agent/forecast.py`, `train/train_forecaster.py` | Pipeline works end to end (Keras -> TFLite, max abs diff 1.5e-07). **Not validated on real data** (see gaps) |
 | MARL with PPO, state `[sensors, CV flag, forecast, queue]`, actions `{dispense, wait, forward_request}` | `agent/spec.py`, `sim/env.py`, `train/train_ppo.py`, `agent/policy.py` | Implemented. One parameter-shared policy trained in simulation, executed independently per agent on local observations |
-| MQTT / Mosquitto messaging | `agent/comms.py::MqttLink` | Tested end to end against a pure-Python broker (amqtt): passes with amqtt 0.12.2 and paho-mqtt 1.6.1 or 2.2.0 on Python 3.13 (Linux); an independent run on Python 3.11.18 and 3.14.5 (Windows) failed `tests/test_mqtt_integration.py`, cause not found (see "Tested with"). **Re-test against Mosquitto** |
+| MQTT / Mosquitto messaging | `agent/comms.py::MqttLink` | Tested end to end against a pure-Python broker (amqtt): passes with amqtt 0.12.2 and paho-mqtt 1.6.1 or 2.2.0 on Python 3.13 (Linux); a reviewer's run (not independent) on Python 3.11.18 and 3.14.5 (Windows) failed `tests/test_mqtt_integration.py`, cause not found (see "Tested with"). **Re-test against Mosquitto** |
 | LoRaWAN / NB-IoT (SX1278, SIM7000) | `LoraLink` + `SX1278`, `NbIotLink` | Tested only against a fake SPI register file and a scripted AT modem. **Not on hardware. LoRa here is raw point-to-point, not LoRaWAN** |
 | Central dashboard (Node-RED + Firebase) | `dashboard/node-red-flow.json`, `gateway/firebase_bridge.py`, `Admin-Web/` | Flow JSON is valid but was **not imported into Node-RED**; Firebase bridge not run against a live database |
 | 20-40 % packet-loss robustness | `sim/run_experiment.py` | Simulated only (see results) |
@@ -76,7 +76,7 @@ does not call a cloud service; the optional dashboard feed (`gateway/firebase_br
    `tensorflow>=2.15` requires Python 3.9 or newer, and TensorFlow and PyTorch publish wheels only for some Python versions. The requirements
    are not pinned; "Tested with" lists the versions that were actually run.
 9. TensorFlow and PyTorch crashed when loaded in the same process in an earlier environment (the versions were not recorded, so this is not
-   reproducible). An independent run on Python 3.11.18 loaded both in one pytest process (TensorFlow 2.22.0, PyTorch 2.15.0) without a crash.
+   reproducible). A reviewer's run (not independent) on Python 3.11.18 loaded both in one pytest process (TensorFlow 2.22.0, PyTorch 2.15.0) without a crash.
    As a precaution the training scripts are still separate processes and the PPO test runs in a subprocess.
 10. **Where the MQTT broker runs is not recorded in this repository.** What the code and configuration say: `agent.example.yaml`
    points the agents at a broker on a LAN address (`192.168.1.10:1883`); `gateway/lora_gateway.py` and `gateway/firebase_bridge.py`
@@ -264,7 +264,8 @@ Times are inclusive (`agent.step` contains `hw.read`, `policy.act`, ...) and in 
 **Finding (one Linux machine, Mosquitto 2.0.18, paho-mqtt 2.2.0, loopback, 100-200 round trips each):** a Forward/ACK round trip
 through the broker took about 90 ms with default settings and about 0.9 ms with `--tcp-nodelay` on the clients *and*
 `set_tcp_nodelay true` in `mosquitto.conf` (only the clients: about 45 ms; only the broker: still about 90 ms). The agent code does not set
-TCP_NODELAY today. This was not measured on Wi-Fi. A separate run on one Raspberry Pi 5 is described next; it used a different commit and a
+TCP_NODELAY today. This was not measured on Wi-Fi. Run by Claude (an AI model) on a machine that is not the author's; the
+raw data is not in this repository. A separate run on one Raspberry Pi 5 is described next; it used a different commit and a
 different machine and software setup, so the two runs are not compared here.
 
 ### Raspberry Pi 5 run, 12 December 2026 (software timing only)
@@ -316,9 +317,9 @@ python -m agent.main --config config/agent.yaml
 
 | Environment | Packages | `python -m pytest` |
 |---|---|---|
-| Linux, Python 3.13.18 | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
+| Linux, Python 3.13.18 (run by Claude, not on the author's machine) | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
 | the same without OpenCV (paho-mqtt 1.6.1) | | 6 failed (`tests/test_perception.py`, `import cv2`), 74 passed, 5 skipped |
-| Windows, Python 3.14.5 and 3.11.18 (independent reviewer, commit `75b6c1c`) | `requirements/train.txt` plus OpenCV; TensorFlow 2.22.0 and PyTorch 2.15.0 on 3.11.18; no Mosquitto | 82 passed, 2 skipped (Mosquitto missing), 1 failed: `tests/test_mqtt_integration.py` with amqtt 0.12.2 on both Pythons, and with paho-mqtt 1.6.1 on 3.11.18 |
+| Windows, Python 3.14.5 and 3.11.18 (reviewer run, not independent; commit `75b6c1c`) | `requirements/train.txt` plus OpenCV; TensorFlow 2.22.0 and PyTorch 2.15.0 on 3.11.18; MQTT test with amqtt 0.12.2 on 3.14.5, and with amqtt 0.12.2 + paho-mqtt 2.2.0 or amqtt 0.11.4 + paho-mqtt 1.6.1 on 3.11.18; no Mosquitto; full package list not recorded | 82 passed, 2 skipped (Mosquitto missing), 1 failed: `tests/test_mqtt_integration.py` (on both Pythons, with each package combination listed) |
 | Raspberry Pi 5 Model B, Debian 13, Python 3.13.5, commit `edd533e` (12 December 2026) | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0, PyYAML 6.0.4, pytest 9.2.0; Mosquitto (Debian package) on localhost; **no** amqtt, TensorFlow, PyTorch or Stable-Baselines3 | 85 collected: 82 passed, 3 skipped (reasons not recorded) |
 
 Not run: Mosquitto-dependent tests in the Linux 3.13 environment above, TensorFlow or PyTorch on Linux, any Raspberry Pi other than the one Pi 5 above, and anything with real sensors, camera or pump. The reviewer's MQTT test failure is not reproduced on
