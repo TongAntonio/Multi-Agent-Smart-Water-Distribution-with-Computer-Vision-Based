@@ -264,7 +264,8 @@ Times are inclusive (`agent.step` contains `hw.read`, `policy.act`, ...) and in 
 **Finding (one Linux machine, Mosquitto 2.0.18, paho-mqtt 2.2.0, loopback, 100-200 round trips each):** a Forward/ACK round trip
 through the broker took about 90 ms with default settings and about 0.9 ms with `--tcp-nodelay` on the clients *and*
 `set_tcp_nodelay true` in `mosquitto.conf` (only the clients: about 45 ms; only the broker: still about 90 ms). The agent code does not set
-TCP_NODELAY today. This was not measured on Wi-Fi. A separate run on one Raspberry Pi 5 is described next; it used a different commit and a
+TCP_NODELAY today. This was not measured on Wi-Fi. Run by Claude (an AI model) on a machine that is not the author's; the
+raw data is not in this repository. A separate run on one Raspberry Pi 5 is described next; it used a different commit and a
 different machine and software setup, so the two runs are not compared here.
 
 ### Raspberry Pi 5 run, 12 December 2026 (software timing only)
@@ -316,7 +317,7 @@ python -m agent.main --config config/agent.yaml
 
 | Environment | Packages | `python -m pytest` |
 |---|---|---|
-| Linux, Python 3.13.18 | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
+| Linux, Python 3.13.18 (run by Claude, not on the author's machine) | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0 (full suite) and 1.6.1 (`tests/test_mqtt_integration.py` only, passed), amqtt 0.12.2, pandas, PyYAML; **no** TensorFlow, PyTorch, Stable-Baselines3 or Mosquitto | 85 collected: 81 passed, 4 skipped |
 | the same without OpenCV (paho-mqtt 1.6.1) | | 6 failed (`tests/test_perception.py`, `import cv2`), 74 passed, 5 skipped |
 | Windows, Python 3.14.5 and 3.11.18 (reviewer run, not independent; commit `75b6c1c`) | `requirements/train.txt` plus OpenCV; TensorFlow 2.22.0 and PyTorch 2.15.0 on 3.11.18; MQTT test with amqtt 0.12.2 on 3.14.5, and with amqtt 0.12.2 + paho-mqtt 2.2.0 or amqtt 0.11.4 + paho-mqtt 1.6.1 on 3.11.18; no Mosquitto; full package list not recorded | 82 passed, 2 skipped (Mosquitto missing), 1 failed: `tests/test_mqtt_integration.py` (on both Pythons, with each package combination listed) |
 | Raspberry Pi 5 Model B, Debian 13, Python 3.13.5, commit `edd533e` (12 December 2026) | numpy 2.5.5, gymnasium 1.4.0, opencv-python-headless 5.1.0.95, paho-mqtt 2.2.0, PyYAML 6.0.4, pytest 9.2.0; Mosquitto (Debian package) on localhost; **no** amqtt, TensorFlow, PyTorch or Stable-Baselines3 | 85 collected: 82 passed, 3 skipped (reasons not recorded) |
