@@ -60,10 +60,19 @@ does not call a cloud service; the optional dashboard feed (`gateway/firebase_br
    the 200/500/600 ml classes shown in Figs. 4-8 are not in the exported labels. Volume is estimated from bounding-box area
    against reference containers (`tools/calibrate_volume.py`), which needs a trained detector and a fixed camera distance.
    `agent/main.py` refuses to dispense without a working detector unless `cv.allow_without_model: true`.
-3. **Forecaster.** On synthetic data (the only data available here) the LSTM did **not** beat a simple EMA:
-   held-out MAE 1.633 (LSTM) vs 1.357 (EMA) vs 1.654 (persistence), mean target 2.71 requests / 5 min. Synthetic data cannot
+3. **Forecaster.** On synthetic data (the only data available here) the LSTM did **not** clearly beat a simple EMA:
+   held-out MAE 1.633 (LSTM, from an earlier run, see the correction below) vs 1.635 (EMA, past bins only) vs 1.654 (persistence),
+   mean target 2.71 requests / 5 min. Synthetic data cannot
    say anything about real accuracy. Train on real logs (`python -m train.train_forecaster --csv usage.csv`) and compare against the EMA
    baseline before deploying; the agent falls back to the EMA when no model file is present. The demo model is therefore not shipped.
+
+   > **Correction (24 Dec 2026).** An earlier version of this item gave the EMA as 1.357. That figure was wrong. The EMA in
+   > `train/train_forecaster.py` (commit 482ef13 and earlier) was updated with the first bin of the window it was predicting and started
+   > from 0 at the train/test split, so it was not a baseline that uses past data only. The 1.635 above is a past-only EMA (warm-up on the
+   > training part, alpha 0.3, window 12, horizon 5, same synthetic 14-day set, seed 0, 4,028 test windows), computed separately from
+   > the script. The LSTM value 1.633 was taken from an earlier run and has not been reproduced: a re-run on 20 Dec 2026
+   > (TensorFlow 2.22.0 CPU, Python 3.13) gave 1.687, and the reason for the difference was not investigated.
+   > `train_forecaster.py` is not corrected yet, so running it still prints the old EMA figure.
 4. **Simulation results do not reproduce the paper's numbers and are not comparable to them.** The paper's hardware figures are not
    measurements (see the note under the simulation table), so there is nothing here to reproduce them from. See the table below.
 5. **Fairness index.** The paper does not define it. `agent/metrics.py` uses Jain's index over per-request service quality
